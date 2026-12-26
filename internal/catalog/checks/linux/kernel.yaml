@@ -214,7 +214,7 @@ checks:
     description: "Si un binario SUID (que corre como root) se cae y vuelca su memoria, ese volcado puede contener secretos. Con suid_dumpable a 0 esos volcados no se generan."
     read: { type: sysctl, key: "fs.suid_dumpable" }
     comparator: eq
-    expected: { good: "0" }
+    expected: { good: "0", medium: "2" }
     points: 2
     severity: medium
     criticality: MEDIA
@@ -230,7 +230,7 @@ checks:
     description: "BPF es muy potente y ha sido origen de varios exploits del kernel. Bloquearlo para usuarios sin privilegios reduce esa superficie de ataque sin afectar al uso normal."
     read: { type: sysctl, key: "kernel.unprivileged_bpf_disabled" }
     comparator: eq
-    expected: { good: "1", medium: "2" }
+    expected: { good: ["1", "2"] }
     points: 2
     severity: medium
     criticality: MEDIA
@@ -413,4 +413,20 @@ checks:
     requiresPrivilege: false
     remediation: "Pon `net.ipv4.conf.all.secure_redirects = 0` (y `.default`) en sysctl y aplica con `sysctl --system`."
     ensControls: ["op.exp.2", "mp.com.1"]
+    syntaxConfidence: high
+
+  - id: KRNL-27
+    category: KERNEL
+    os: linux
+    tier: deep
+    description: 'Las redirecciones también existen en IPv6, y los ajustes de IPv4 no las cubren: un equipo de la misma red podría desviar el tráfico del servidor hacia él. Se mira cada tarjeta, porque en IPv6 el ajuste general (all) no las cambia.'
+    read: { type: sysctl, key: "net.ipv6.conf.*.accept_redirects" }
+    comparator: eq
+    expected: { good: "0" }
+    points: 1
+    severity: low
+    criticality: BAJA
+    requiresPrivilege: false
+    remediation: 'Poner `net.ipv6.conf.default.accept_redirects = 0` y el de cada tarjeta (`net.ipv6.conf.<tarjeta>.accept_redirects = 0`) en /etc/sysctl.d y aplicarlo con `sysctl --system`.'
+    ensControls: ["op.exp.2"]
     syntaxConfidence: high

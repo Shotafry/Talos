@@ -11,6 +11,7 @@ type Socket struct {
 	Addr     string // direccion local (0.0.0.0, [::], 127.0.0.1, ...)
 	Port     int
 	Wildcard bool   // escucha en 0.0.0.0 / [::] / * (exposicion potencial)
+	Local    bool   // solo accesible desde el propio host (127.0.0.0/8 o ::1)
 	Process  string // nombre del proceso si esta disponible (root); "" si no
 }
 
@@ -32,6 +33,7 @@ func ParseSS(out string) []Socket {
 			Addr:     addr,
 			Port:     port,
 			Wildcard: addr == "0.0.0.0" || addr == "[::]" || addr == "*",
+			Local:    strings.HasPrefix(addr, "127.") || addr == "[::1]" || strings.HasPrefix(addr, "[::ffff:127."),
 		}
 		if len(fields) >= 7 {
 			s.Process = extractProcessName(strings.Join(fields[6:], " "))

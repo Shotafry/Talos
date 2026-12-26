@@ -64,3 +64,19 @@ checks:
     remediation: 'Deshabilita TLS 1.1 en SCHANNEL\Protocols\TLS 1.1\Server poniendo Enabled=0 y DisabledByDefault=1, y reinicia. Crea la clave de forma explícita aunque no exista, para no dejarlo a la negociación por defecto.'
     ensControls: ["mp.com.2"]
     syntaxConfidence: high
+
+  - id: WIN-NET-02
+    category: NAMERES
+    os: windows
+    tier: deep
+    description: 'NetBIOS sobre TCP/IP es el otro protocolo, junto con LLMNR, con el que un atacante de la misma red suplanta un nombre y captura credenciales. Aquí sale cuántas tarjetas de red lo tienen sin desactivar.'
+    read: { type: cmdlet, cmd: ['@(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter ''IPEnabled=TRUE'' -ErrorAction Stop | Where-Object {$_.TcpipNetbiosOptions -ne 2}).Count'] }
+    comparator: eq
+    expected: { good: "0" }
+    points: 2
+    severity: low
+    criticality: BAJA
+    requiresPrivilege: false
+    remediation: 'Desactivar NetBIOS en las propiedades TCP/IP de cada tarjeta, o por DHCP con la opción 001 de Microsoft en 0x2.'
+    ensControls: ["op.exp.2", "mp.com.1"]
+    syntaxConfidence: review

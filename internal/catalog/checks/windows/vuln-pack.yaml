@@ -1,0 +1,41 @@
+checks:
+  # IIS, diciembre de 2026 (2026.12.2). Tres fallos del catalogo de explotados de CISA y DOS parches: el acumulativo de Windows
+  # del dia 10 trae el del 8, pero no el de .NET. Compilaciones leidas el 2026-12-25 de la API de MSRC (CVRF 2026-Dec). La
+  # rama 26100 y las de Windows 11 tienen ademas la numeracion de hotpatch, que es menor y tambien vale. Solo donde hay IIS.
+  - id: WIN-IIS-01
+    category: VULN
+    os: windows
+    tier: core
+    description: 'Windows con IIS y sin el parche del 10 de diciembre de 2026: saltarse el control de acceso de una web y llegar a ejecutar código (CVE-2026-105519), y leer a distancia memoria del servidor, donde puede haber claves (CVE-2026-145705). Los dos se están explotando.'
+    read: { type: cmdlet, cmd: ['$k=Get-ItemProperty ''HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion''; $b=[int]$k.CurrentBuild; $u=[int]$k.UBR; $m=@{14393=@(9784,0,0);17763=@(9625,0,0);19044=@(7943,0,0);19045=@(7943,0,0);20348=@(6019,0,0);26100=@(10251,10187,10248);26200=@(10251,10187,10248);26300=@(10251,10187,10248);28000=@(3782,0,0)}; $r=$m[$b]; if($b -eq 26100 -and $k.InstallationType -ne ''Client''){$r=@(34034,33922,34029)}; $e=''sin referencia''; if($r){$e=''sin corregir''; if($u -ge $r[0] -or ($r[1] -gt 0 -and $u -ge $r[1] -and $u -lt $r[2])){$e=''corregido''}}; $e+'' ''+$b+''.''+$u'] }
+    comparator: regex
+    expected: { good: "^corregido", medium: "^sin referencia" }
+    points: 10
+    severity: critical
+    criticality: CRITICA
+    applicability:
+      anyOf:
+        - { file: 'C:\Windows\System32\inetsrv\w3wp.exe' }
+    requiresPrivilege: false
+    remediation: 'Instalar la actualización acumulativa del 10 de diciembre de 2026 (KB5143581 en Server 2016, KB5143582 en 2019, KB5143584 en 2022, KB5143580 en 2025) o una posterior, y reiniciar el servidor: reiniciar solo IIS no basta.'
+    ensControls: ["op.exp.3", "op.exp.4"]
+    syntaxConfidence: review
+
+  - id: WIN-IIS-02
+    category: VULN
+    os: windows
+    tier: core
+    description: 'NemesIIS (CVE-2026-142748): ejecución de código sin autenticar en ASP.NET sobre .NET Framework, explotada en masa. Afecta a un IIS con ASP.NET aunque no tenga una web propia.'
+    read: { type: cmdlet, cmd: ['$d=$env:windir+''\Microsoft.NET\Framework64\''; $v=(Get-Item ($d+''v4.0.30319\System.Web.dll'') -ErrorAction SilentlyContinue).VersionInfo; if($v){$n=$v.FileBuildPart; $min=4152; if($v.FileMinorPart -ge 8){$min=4813; if($n -ge 10000){$min=10011}elseif($n -ge 9000){$min=9366}}; $e=''corregido''; if($v.FileMinorPart -lt 7 -or $n -lt $min){$e=''sin corregir''}; $t=''''+$v.FileMajorPart+''.''+$v.FileMinorPart+''.''+$n; $w=(Get-Item ($d+''v2.0.50727\System.Web.dll'') -ErrorAction SilentlyContinue).VersionInfo; if($w){$c=[Environment]::OSVersion.Version.Build; $m2=9192; if($c -eq 14393){$m2=8990}elseif($c -eq 17763){$m2=9077}; $t+='' y 2.0.50727.''+$w.FilePrivatePart; if($w.FilePrivatePart -lt $m2){$e=''sin corregir''}}; $e+'' ''+$t}'] }
+    comparator: regex
+    expected: { good: "^corregido" }
+    points: 10
+    severity: critical
+    criticality: CRITICA
+    applicability:
+      anyOf:
+        - { file: 'C:\Windows\System32\inetsrv\w3wp.exe' }
+    requiresPrivilege: false
+    remediation: 'Instalar la actualización de .NET Framework del 8 de diciembre de 2026, que es distinta de la de Windows, y reiniciar. Si el servidor estuvo publicado sin ella, buscar indicios de intrusión y cambiar las claves de máquina (machineKey).'
+    ensControls: ["op.exp.3", "op.exp.4"]
+    syntaxConfidence: review

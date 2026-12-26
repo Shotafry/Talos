@@ -13,6 +13,7 @@ checks:
     applicability:
       anyOf:
         - { package: ufw }
+      not: { provider: hetzner, because: "el servidor es de Hetzner y lo filtra el cortafuegos de Hetzner, que Argos comprueba aparte" }
     requiresPrivilege: true
     remediation: "Permite primero el puerto SSH (`ufw allow OpenSSH`) para no perder el acceso remoto y luego activa el cortafuegos con `ufw enable`."
     ensControls: ["mp.com.1", "op.exp.2"]
@@ -23,9 +24,10 @@ checks:
     os: linux
     tier: core
     description: "firewalld es el servicio de cortafuegos por zonas habitual en distribuciones tipo RHEL y debe estar en ejecución para filtrar el tráfico. Si está parado, las reglas no se aplican y los servicios quedan al descubierto."
-    read: { type: exec, cmd: ["firewall-cmd", "--state"] }
+    # Parado, `firewall-cmd --state` lo dice por la salida de error y la comprobacion quedaba sin dato.
+    read: { type: exec, cmd: ["systemctl", "is-active", "firewalld.service"] }
     comparator: eq
-    expected: { good: "running" }
+    expected: { good: "active" }
     points: 6
     severity: high
     criticality: ALTA
@@ -41,16 +43,17 @@ checks:
     category: FIREWALL
     os: linux
     tier: deep
-    description: "nftables es el motor de filtrado del kernel, pero solo protege si tiene reglas cargadas. Un conjunto de reglas vacío equivale a no tener cortafuegos: todo el tráfico pasa sin restricción."
+    description: "nftables es el motor de filtrado del kernel, pero solo protege si tiene reglas cargadas. Sin una política que descarte lo que entra, todo el tráfico pasa sin restricción, aunque haya reglas de otro programa como Docker."
     read: { type: exec, cmd: ["nft", "list", "ruleset"] }
     comparator: regex
-    expected: { good: "(chain|table)" }
+    expected: { good: "hook input[^\\n]*policy (drop|reject)" }
     points: 3
     severity: medium
     criticality: MEDIA
     applicability:
       anyOf:
         - { package: nftables }
+      not: { provider: hetzner, because: "el servidor es de Hetzner y lo filtra el cortafuegos de Hetzner, que Argos comprueba aparte" }
     requiresPrivilege: true
     remediation: "Define un conjunto de reglas en /etc/nftables.conf con una política por defecto restrictiva y aplícalo (`nft -f /etc/nftables.conf`); no dejes el ruleset vacío."
     ensControls: ["mp.com.1", "op.exp.2"]

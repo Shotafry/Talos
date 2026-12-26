@@ -1,10 +1,12 @@
 catalog:
-  version: "2026.10.1"          # CalVer AAAA.MM.parche - una version por release de catalogo
+  version: "2026.12.2"          # CalVer AAAA.MM.parche - una version por release de catalogo
   schemaVersion: 1              # version del ESQUEMA de ficha; el motor valida que lo soporta
-  generatedAt: "2026-10-26"
+  generatedAt: "2026-12-25"
   compat:
-    minEngine: "0.20.0"
+    minEngine: "1.9.0" 
     minArgos: "0.20.0"
+  # Ids que ya no se comprueban. Argos cierra lo que tuvieran abierto, y no se vuelven a usar.
+  retired: [FS-01, FS-02, FS-03, FS-04, FS-05, FS-06, FS-07, FS-08, WIN-SYS-04, WIN-SYS-05, VULNPKG-PWNKIT-DEB11, VULNPKG-SUDOEDIT-DEB11, VULNPKG-TUNABLES-DEB11, VULNPKG-ICONV-DEB11, VULNPKG-POLKIT3560-DEB11]
   categories:
     - { id: SSH,      label: "Acceso remoto SSH" }
     - { id: KERNEL,   label: "Endurecimiento del kernel" }
@@ -18,6 +20,7 @@ catalog:
     - { id: SERVICES, label: "Servicios y demonios" }
     - { id: TIME,     label: "Sincronizacion horaria" }
     - { id: VULN,     label: "Condiciones de explotabilidad critica" }
+    - { id: DOCKER,   label: "Contenedores" }
     # Windows (0.20.1)
     - { id: SMB,      label: "Comparticion de archivos (SMB)" }
     - { id: CREDS,    label: "Proteccion de credenciales" }

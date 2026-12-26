@@ -7,18 +7,21 @@ import (
 	"strings"
 
 	"github.com/Shotafry/talos/internal/catalog"
+	"github.com/Shotafry/talos/internal/engine/typed"
 )
 
 // RawRead es el resultado bruto de leer el estado de un check.
 type RawRead struct {
-	Stdout  string      // exec: salida estandar
-	Stderr  string      // exec: salida de error
-	Exit    int         // exec: codigo de salida
-	Content string      // file/sysctl: contenido leido
-	Exists  bool        // file/stat/sysctl: existe el recurso
-	Mode    os.FileMode // file/stat: permisos
-	Value   string      // sysctl: valor normalizado simple
-	Err     error       // error de lectura (probe): el motor lo traduce a NA
+	Stdout       string             // exec: salida estandar
+	Stderr       string             // exec: salida de error
+	Exit         int                // exec: codigo de salida
+	Content      string             // file/sysctl: contenido leido
+	Exists       bool               // file/stat/sysctl: existe el recurso
+	Mode         os.FileMode        // file/stat: permisos
+	Value        string             // sysctl: valor normalizado simple
+	Cuentas      typed.Cuentas      // cuentas: sudoers, passwd y group
+	Contenedores []typed.Contenedor // docker: los que estan en marcha
+	Err          error              // error de lectura (probe): el motor lo traduce a NA
 }
 
 // AllowedBinaries es la lista blanca de binarios que el probe exec puede ejecutar.
@@ -26,19 +29,26 @@ type RawRead struct {
 // ejecutar binarios arbitrarios.
 var AllowedBinaries = map[string]bool{
 	"ss": true, "sshd": true, "systemctl": true, "getenforce": true,
-	"apparmor_status": true, "aa-status": true, "apt-get": true, "apt": true,
+	"apparmor_status": true, "aa-status": true, "apt-get": true, "apt": true, "apt-config": true,
 	"dnf": true, "yum": true, "apk": true, "auditctl": true, "sysctl": true,
 	"mount": true, "findmnt": true, "passwd": true, "timedatectl": true,
 	"ufw": true, "firewall-cmd": true, "nft": true, "dpkg-query": true,
-	"rpm": true, "uname": true,
+	"rpm": true, "uname": true, "stat": true,
 	// Windows (0.20.1): lectura de registro, PowerShell (escalar) y politica de cuentas.
 	"reg": true, "powershell": true, "net": true,
 }
+
+const plazoDeCmdletMs = 20000
 
 // Capture obtiene el RawRead segun read.Type. timeoutMs es el tope por probe exec (0 = 5000).
 func Capture(read catalog.Read, allow map[string]bool, timeoutMs int) RawRead {
 	switch read.Type {
 	case "exec", "sshd_t", "ss", "systemd", "pkgmgr", "cmdlet", "netaccounts":
+		// Arrancar PowerShell y cargar un modulo como el de BitLocker pasa de 5 s en un equipo cargado (medido el
+		// 2026-12-25: 5,7 s), y agotar el plazo sale como «no se pudo leer».
+		if read.Type == "cmdlet" && timeoutMs < plazoDeCmdletMs {
+			timeoutMs = plazoDeCmdletMs
+		}
 		// Estos tipos se materializan como un comando concreto (mapCommand);
 		// el valor fino lo extrae el motor con el evaluador tipado correspondiente.
 		return runExec(mapCommand(read), allow, timeoutMs)
@@ -56,6 +66,10 @@ func Capture(read catalog.Read, allow map[string]bool, timeoutMs int) RawRead {
 		return statPath(read.Path)
 	case "sysctl":
 		return readSysctl(read.Key)
+	case "cuentas":
+		return leerCuentas("/etc")
+	case "docker":
+		return leerContenedores("/etc/docker/daemon.json", unidadesDeDocker, "/var/lib/docker", "/var/snap/docker/common/var-lib-docker")
 	default:
 		return RawRead{Err: &unsupportedTypeError{read.Type}}
 	}
@@ -106,7 +120,33 @@ func regQuery(read catalog.Read, allow map[string]bool, timeoutMs int) RawRead {
 	return RawRead{Exists: true, Stdout: r.Stdout}
 }
 
+// sysctlDeLasTarjetas: con `conf.*`, el peor valor de las tarjetas que hay y de las que vengan (`default`). En IPv6 `conf.all` no cambia ninguna. Una que
+// reenvia no hace caso de las redirecciones, diga lo que diga.
+func sysctlDeLasTarjetas(key string) RawRead {
+	antes, despues, _ := strings.Cut(key, ".*.")
+	base := "/proc/sys/" + strings.ReplaceAll(antes, ".", "/")
+	entradas, err := os.ReadDir(base)
+	if err != nil {
+		return RawRead{Exists: false, Err: err}
+	}
+	peor := "0"
+	for _, e := range entradas {
+		if e.Name() == "all" || e.Name() == "lo" {
+			continue
+		}
+		valor, err := os.ReadFile(base + "/" + e.Name() + "/" + strings.ReplaceAll(despues, ".", "/"))
+		reenvia, _ := os.ReadFile(base + "/" + e.Name() + "/forwarding")
+		if err == nil && strings.TrimSpace(string(valor)) != "0" && strings.TrimSpace(string(reenvia)) != "1" {
+			peor = strings.TrimSpace(string(valor))
+		}
+	}
+	return RawRead{Exists: true, Value: peor, Content: peor}
+}
+
 func readSysctl(key string) RawRead {
+	if strings.Contains(key, ".*.") {
+		return sysctlDeLasTarjetas(key)
+	}
 	path := "/proc/sys/" + strings.ReplaceAll(key, ".", "/")
 	b, err := os.ReadFile(path)
 	if err != nil {

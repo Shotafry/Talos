@@ -153,8 +153,9 @@ checks:
     tier: deep
     description: "LoginGraceTime es el plazo que SSH da para completar la autenticación antes de cortar la conexión. Si es muy alto o ilimitado, las conexiones a medio autenticar se acumulan y abren la puerta a ataques de agotamiento de recursos."
     read: { type: sshd_t, key: logingracetime }
-    comparator: le
-    expected: { good: "60", medium: "120" }
+    # Un intervalo y no un tope: 0 es «sin limite», y con «menor o igual» aprobaba.
+    comparator: range
+    expected: { good: "[1,60]", medium: "[61,120]" }
     points: 2
     severity: low
     criticality: BAJA
@@ -234,14 +235,14 @@ checks:
   - id: SSH-17
     category: SSH
     os: linux
-    tier: deep
-    description: "Sin un registro suficientemente detallado, sshd no deja huella de quién entra ni con qué clave, y una investigación forense se queda a ciegas. Un nivel informativo o verboso conserva la traza de accesos."
+    tier: core
+    description: "Sin un registro suficientemente detallado, sshd no deja huella de quién entra ni con qué clave, y una investigación forense se queda a ciegas. VERBOSE apunta además la huella de cada llave que se prueba, y sin ella no se ven las llaves ajenas que se rechazan."
     read: { type: sshd_t, key: loglevel }
     comparator: in
-    expected: { good: ["INFO", "VERBOSE"] }
+    expected: { good: ["VERBOSE", "DEBUG", "DEBUG1", "DEBUG2", "DEBUG3"], medium: ["INFO"] }
     points: 2
-    severity: low
-    criticality: BAJA
+    severity: medium
+    criticality: MEDIA
     applicability:
       anyOf:
         - { service: sshd }
@@ -340,10 +341,10 @@ checks:
     category: SSH
     os: linux
     tier: deep
-    description: "Una sesión SSH que queda abierta y sin uso es una puerta que cualquiera con acceso a la terminal puede aprovechar. Acotar ClientAliveCountMax junto con el intervalo de sondeo hace que el servidor cierre las conexiones inactivas u huérfanas."
-    read: { type: sshd_t, key: clientalivecountmax }
-    comparator: le
-    expected: { good: "3" }
+    description: "Una sesión SSH que queda abierta y sin uso es una puerta que cualquiera con acceso a la terminal puede aprovechar. Con un intervalo de sondeo, el servidor cierra las conexiones que han dejado de responder; con 0, que es el de fábrica, no sondea nunca."
+    read: { type: sshd_t, key: clientaliveinterval }
+    comparator: range
+    expected: { good: "[1,900]" }
     points: 1
     severity: low
     criticality: BAJA
@@ -376,4 +377,25 @@ checks:
     requiresPrivilege: true
     remediation: "En /etc/ssh/sshd_config pon `MaxSessions 10` (o menos según tu uso) y recarga con `systemctl reload ssh`."
     ensControls: ["op.exp.2"]
+    syntaxConfidence: high
+
+  - id: SSH-20
+    category: SSH
+    os: linux
+    tier: core
+    description: 'KbdInteractiveAuthentication es la otra puerta de las contraseñas en SSH: con PAM, deja entrar con contraseña aunque PasswordAuthentication esté en no. Tienen que estar cerradas las dos.'
+    read: { type: sshd_t, key: "kbdinteractiveauthentication" }
+    comparator: eq
+    expected: { good: "no" }
+    points: 5
+    severity: high
+    criticality: ALTA
+    applicability:
+      anyOf:
+        - { service: "sshd" }
+        - { service: "ssh" }
+        - { file: "/etc/ssh/sshd_config" }
+    requiresPrivilege: true
+    remediation: 'Poner `KbdInteractiveAuthentication no` en /etc/ssh/sshd_config.d (ChallengeResponseAuthentication antes de OpenSSH 8.7) y recargar sshd. Si se usa para un segundo factor por PAM, aceptar la desviación con ese motivo.'
+    ensControls: ["op.acc.5", "op.acc.6"]
     syntaxConfidence: high

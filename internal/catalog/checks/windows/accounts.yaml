@@ -49,3 +49,19 @@ checks:
     remediation: "Fija el umbral de bloqueo entre 1 y 5 intentos con `net accounts /lockoutthreshold:5`, o por GPO/directiva de seguridad local. Ten en cuenta que el valor 0 desactiva por completo el bloqueo."
     ensControls: ["op.acc.5", "op.exp.2"]
     syntaxConfidence: high
+
+  - id: WIN-ACC-04
+    category: USERS
+    os: windows
+    tier: deep
+    description: 'Con la misma contraseña de administrador local en varios equipos, comprometer uno abre todos. LAPS le da a cada equipo una distinta y la cambia sola.'
+    read: { type: cmdlet, cmd: ['$r=''sin gestionar''; foreach($p in ''HKLM:\SOFTWARE\Microsoft\Policies\LAPS'',''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\LAPS'',''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\LAPS\Config''){$k=Get-Item $p -ErrorAction SilentlyContinue; if($k -and $k.ValueCount -gt 0){if($k.GetValue(''BackupDirectory'') -in 1,2){$r=''gestionada''}; break}}; if((Get-CimInstance Win32_OperatingSystem).ProductType -eq 2){$r=''controlador de dominio''}; $r'] }
+    comparator: in
+    expected: { good: ["gestionada", "controlador de dominio"] }
+    points: 5
+    severity: medium
+    criticality: MEDIA
+    requiresPrivilege: false
+    remediation: 'Configurar Windows LAPS desde Intune o por GPO, con la copia de la contraseña en Entra ID o en Active Directory.'
+    ensControls: ["op.acc.6", "op.acc.2"]
+    syntaxConfidence: review

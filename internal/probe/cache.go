@@ -13,6 +13,10 @@ type Cache struct{ m map[string]RawRead }
 func NewCache() *Cache { return &Cache{m: map[string]RawRead{}} }
 
 func (c *Cache) Capture(read catalog.Read, allow map[string]bool, timeoutMs int) RawRead {
+	// Una sola lectura sirve para todas las preguntas sobre las cuentas y los contenedores.
+	if read.Type == "cuentas" || read.Type == "docker" {
+		read.Key = ""
+	}
 	key := strings.Join([]string{
 		read.Type, read.Key, read.Path, strings.Join(read.Cmd, " "), read.Unit, read.Op, read.User, read.Name,
 	}, "|")

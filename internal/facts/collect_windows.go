@@ -6,6 +6,7 @@ import (
 	"os/exec"
 
 	"github.com/Shotafry/talos/internal/engine"
+	"github.com/Shotafry/talos/internal/probe"
 )
 
 // Collect en Windows: el SO basta para la aplicabilidad (las fichas Windows usan os: windows;
@@ -22,8 +23,13 @@ func Collect() engine.Facts {
 
 // IsPrivileged detecta si el proceso esta elevado (administrador). `net session` solo lo permite
 // un proceso elevado: exit 0 => admin. os.Geteuid() no sirve en Windows (devuelve -1 siempre).
+// net.exe por su ruta del sistema y no por el PATH, como todo lo que lanza Talos en Windows.
 func IsPrivileged() bool {
-	cmd := exec.Command("net", "session")
+	net, err := probe.RutaDeBinario("net")
+	if err != nil {
+		return false
+	}
+	cmd := exec.Command(net, "session")
 	cmd.Stdout, cmd.Stderr = nil, nil
 	return cmd.Run() == nil
 }

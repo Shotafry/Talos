@@ -78,3 +78,19 @@ checks:
     remediation: 'Activa VBS por GPO ("Activar la seguridad basada en virtualización") o por registro en HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard, sobre hardware con virtualización y arranque seguro habilitados en la BIOS/UEFI.'
     ensControls: ["op.exp.2"]
     syntaxConfidence: review
+
+  - id: WIN-CRED-06
+    category: CREDS
+    os: windows
+    tier: core
+    description: 'NTLMv1 y LM son protocolos de autenticación rotos: una respuesta capturada en la red se convierte en la contraseña en horas. El equipo solo debe enviar NTLMv2.'
+    read: { type: registry, path: 'HKLM\SYSTEM\CurrentControlSet\Control\Lsa', name: 'LmCompatibilityLevel' }
+    comparator: in
+    expected: { good: ["absent", "3", "4", "5"] }
+    points: 5
+    severity: high
+    criticality: ALTA
+    requiresPrivilege: false
+    remediation: 'Poner LmCompatibilityLevel a 5 por GPO (Seguridad de red: nivel de autenticación de LAN Manager), o quitar el valor para volver al de fábrica, que ya es seguro.'
+    ensControls: ["op.acc.6", "mp.com.3"]
+    syntaxConfidence: review

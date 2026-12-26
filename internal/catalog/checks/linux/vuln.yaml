@@ -12,6 +12,8 @@ checks:
     points: 3
     severity: high
     criticality: ALTA
+    applicability:
+      not: { sysctl: "kernel.apparmor_restrict_unprivileged_userns=1", because: "AppArmor ya limita los espacios de nombres sin privilegio en este sistema" }
     requiresPrivilege: false
     remediation: "Fija `kernel.unprivileged_userns_clone = 0` en /etc/sysctl.d y aplícalo con `sysctl --system`, siempre que ninguna aplicación legítima (por ejemplo ciertos sandboxes o contenedores rootless) lo requiera."
     ensControls: ["op.exp.2"]
@@ -53,33 +55,37 @@ checks:
     category: VULN
     os: linux
     tier: deep
-    description: "Cuando el patrón de volcado de memoria (core_pattern) canaliza los cores a un programa externo, ese programa se ejecuta como root al producirse un fallo, lo que se ha aprovechado en varias escaladas de privilegios. Salvo que uses un gestor de cores controlado, no debería apuntar a una tubería."
+    description: "El patrón de volcado de memoria (core_pattern) puede entregar los volcados a un programa, que se ejecuta como root cada vez que algo se cae. Los gestores del sistema (systemd-coredump y Apport) son normales; cualquier otro programa ahí es una vía conocida de persistencia y de fuga de contenedores."
     read: { type: sysctl, key: "kernel.core_pattern" }
-    comparator: nregex
-    expected: { good: "^\\|" }
+    comparator: regex
+    expected: { good: '^([^|]|\|\s*(/usr)?/lib/systemd/systemd-coredump(\s|$)|\|\s*/usr/share/apport/apport(\s|$))' }
     points: 2
     severity: medium
     criticality: MEDIA
     requiresPrivilege: false
-    remediation: "Ajusta `kernel.core_pattern` para que no empiece por `|` (que tubería el core a un programa); usa una ruta de fichero, o un gestor de cores de confianza si de verdad lo necesitas."
+    remediation: "Averiguar qué programa aparece en `kernel.core_pattern` y quién lo puso. Si no es un gestor de volcados instalado a propósito, tratarlo como un posible compromiso; después, devolver el valor de fábrica de la distribución en /etc/sysctl.d."
     ensControls: ["op.exp.2"]
     syntaxConfidence: review
 
+  # sudo sin contraseña (2026.12.2). Se mira tambien /etc/sudoers.d, que es donde lo dejan cloud-init y casi todos los
+  # instaladores, y solo cuenta el permiso TOTAL. Son tres fichas segun el riesgo: esta, si ademas se
+  # entra con contraseña; USERS-06, si es de una cuenta de servicio; y USERS-07, leve, para dejar escrito quien lo tiene
+  # donde solo se entra con llave: ahi es una decision, y se acepta con motivo y revision.
   - id: VULN-05
     category: VULN
     os: linux
     tier: core
-    description: "Las reglas de sudo con NOPASSWD dejan ejecutar comandos como root sin pedir contraseña, de modo que quien robe una sesión de ese usuario escala a root de forma inmediata. Deberían limitarse al mínimo imprescindible."
-    read: { type: file, path: "/etc/sudoers" }
-    comparator: nregex
-    expected: { good: "NOPASSWD" }
+    description: 'Con sudo sin contraseña y para cualquier orden, quien consiga la contraseña de esa cuenta y entre con ella es root de inmediato, sin otra barrera.'
+    read: { type: cuentas, key: "sudo-sin-clave" }
+    comparator: eq
+    expected: { good: "0" }
     points: 3
     severity: high
     criticality: ALTA
     applicability:
-      anyOf:
-        - { file: "/etc/sudoers" }
+      not: { sshd: "passwordauthentication=no,kbdinteractiveauthentication=no", because: "a este servidor solo se entra por SSH con llave; las cuentas que lo tienen salen en USERS-07" }
     requiresPrivilege: true
-    remediation: "Revisa /etc/sudoers y /etc/sudoers.d con `visudo` y elimina los NOPASSWD que no sean estrictamente necesarios, dejándolos solo para automatismos muy acotados a comandos concretos."
+    remediation: 'Cerrar la entrada por contraseña en sshd (PasswordAuthentication y KbdInteractiveAuthentication a no) o quitar NOPASSWD de /etc/sudoers y /etc/sudoers.d con `visudo`. En un automatismo, acotarlo a las órdenes que necesita.'
     ensControls: ["op.acc.2", "op.acc.6"]
     syntaxConfidence: review
+

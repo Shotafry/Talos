@@ -1,0 +1,101 @@
+checks:
+  # Contenedores (2026.12.2). Talos lee los ficheros de Docker y no lanza `docker`: con ese binario en la lista blanca, un
+  # catalogo manipulado podria arrancar un contenedor. Solo mira los que estan en marcha.
+  - id: DOCKER-01
+    category: DOCKER
+    os: linux
+    tier: core
+    description: 'Un contenedor privilegiado, con una capacidad como SYS_ADMIN o SYS_MODULE, o con un disco del servidor a mano, no está aislado: quien lo comprometa controla el servidor entero.'
+    read: { type: docker, key: "privilegiado" }
+    comparator: eq
+    expected: { good: "ninguno" }
+    points: 5
+    severity: high
+    criticality: ALTA
+    applicability:
+      anyOf:
+        - { service: "docker" }
+        - { file: "/var/run/docker.sock" }
+    requiresPrivilege: true
+    remediation: 'Quitar `privileged: true` y `cap_add` de su compose y dar solo la capacidad o el dispositivo que necesite. Lo recomendable es `cap_drop: [ALL]` y `no-new-privileges:true`.'
+    ensControls: ["op.exp.2", "op.acc.4"]
+    syntaxConfidence: review
+
+  - id: DOCKER-02
+    category: DOCKER
+    os: linux
+    tier: core
+    description: 'Un contenedor que llega al socket de Docker, o que escribe en el sistema del servidor (/etc, /usr, /root, /var/lib/docker), puede hacerse con él. Montarlo en solo lectura no lo evita: por el socket se sigue mandando.'
+    read: { type: docker, key: "control-del-host" }
+    comparator: eq
+    expected: { good: "ninguno" }
+    points: 4
+    severity: high
+    criticality: ALTA
+    applicability:
+      anyOf:
+        - { service: "docker" }
+        - { file: "/var/run/docker.sock" }
+    requiresPrivilege: true
+    remediation: 'Quitar el montaje de /var/run/docker.sock. Un proxy como Traefik puede leer su configuración de ficheros, y si hace falta la API, ponerle delante un intermediario que solo deje consultar.'
+    ensControls: ["op.exp.2", "op.acc.4"]
+    syntaxConfidence: review
+
+  - id: DOCKER-03
+    category: DOCKER
+    os: linux
+    tier: core
+    description: 'Pertenecer al grupo docker equivale a ser root, y no aparece en sudoers. Aquí salen las cuentas que tienen ese poder sin tener sudo, que son las que nadie espera.'
+    read: { type: cuentas, key: "docker-sin-sudo" }
+    comparator: eq
+    expected: { good: "ninguno" }
+    points: 4
+    severity: high
+    criticality: ALTA
+    applicability:
+      anyOf:
+        - { service: "docker" }
+        - { file: "/var/run/docker.sock" }
+    requiresPrivilege: true
+    remediation: 'Sacar del grupo a quien no administre el servidor: `gpasswd -d <cuenta> docker`.'
+    ensControls: ["op.acc.2", "op.acc.4"]
+    syntaxConfidence: review
+
+  - id: DOCKER-04
+    category: DOCKER
+    os: linux
+    tier: deep
+    description: 'El socket de Docker da control total del servidor. Solo deben poder usarlo root y el grupo docker.'
+    read: { type: exec, cmd: ["stat", "-L", "-c", "%a %U %G", "/var/run/docker.sock"] }
+    comparator: regex
+    expected: { good: '^(600 root \S+|660 root (docker|root))$' }
+    points: 4
+    severity: critical
+    criticality: CRITICA
+    applicability:
+      anyOf:
+        - { file: "/var/run/docker.sock" }
+    requiresPrivilege: true
+    remediation: 'Devolver el dueño y los permisos con `chown root:docker /var/run/docker.sock` y `chmod 660 /var/run/docker.sock`, y buscar qué los cambió: suele ser un script que resolvió así un error de permisos.'
+    ensControls: ["op.acc.4", "op.exp.2"]
+    syntaxConfidence: review
+
+  - id: DOCKER-05
+    category: DOCKER
+    os: linux
+    tier: deep
+    description: 'De fábrica Docker guarda los registros de cada contenedor sin límite, y uno que escriba mucho llena el disco y para el servidor.'
+    read: { type: file, path: "/etc/docker/daemon.json" }
+    comparator: regex
+    expected: { good: '"max-size"\s*:\s*"[1-9][0-9]*[kmgKMG]?"|"log-driver"\s*:\s*"(local|journald|syslog|gelf|fluentd|none)"' }
+    points: 2
+    severity: low
+    criticality: BAJA
+    applicability:
+      anyOf:
+        - { service: "docker" }
+        - { file: "/var/run/docker.sock" }
+    requiresPrivilege: false
+    remediation: 'Poner en /etc/docker/daemon.json `"log-opts": { "max-size": "10m", "max-file": "3" }`, reiniciar Docker y recrear los contenedores: los que ya existen conservan su configuración.'
+    ensControls: ["op.exp.8", "op.pl.4"]
+    syntaxConfidence: review

@@ -20,13 +20,13 @@ func mustParseMetaForTest(t *testing.T) Meta {
 
 func TestMetaParses(t *testing.T) {
 	m := mustParseMetaForTest(t)
-	if m.Version != "2026.10.1" {
+	if m.Version != "2026.12.2" {
 		t.Fatalf("version: %q", m.Version)
 	}
 	if m.SchemaVersion != 1 {
 		t.Fatalf("schemaVersion: %d", m.SchemaVersion)
 	}
-	if m.Compat.MinEngine != "0.20.0" {
+	if m.Compat.MinEngine != "1.9.0" {
 		t.Fatalf("compat.minEngine: %q", m.Compat.MinEngine)
 	}
 	if len(m.Categories) < 12 {

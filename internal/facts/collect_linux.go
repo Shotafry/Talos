@@ -27,7 +27,26 @@ func Collect() engine.Facts {
 	f.KernelRelease = readTrim("/proc/sys/kernel/osrelease")
 	collectServices(f.Services)
 	collectPackages(f.Packages)
+	f.Virt = virtualizacion()
+	f.Provider = proveedor(readTrim("/sys/class/dmi/id/sys_vendor"))
 	return f
+}
+
+// virtualizacion devuelve lo que dice systemd-detect-virt. En una maquina fisica escribe "none" y sale con 1, asi que se
+// lee la salida aunque haya error.
+func virtualizacion() string {
+	out, _ := exec.Command("systemd-detect-virt").Output()
+	return strings.TrimSpace(string(out))
+}
+
+// proveedor reconoce la nube por el fabricante que declara la BIOS. Solo las que Argos lee con su integracion: decir
+// "el cortafuegos lo pone el proveedor" de una que nadie comprueba callaria un servidor abierto. Una maquina virtual en
+// un hipervisor propio NO es una nube: ahi nadie filtra por ella.
+func proveedor(fabricante string) string {
+	if strings.EqualFold(strings.TrimSpace(fabricante), "Hetzner") {
+		return "hetzner"
+	}
+	return ""
 }
 
 // IsPrivileged indica si el proceso corre como root (cobertura completa de checks privilegiados).

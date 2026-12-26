@@ -15,8 +15,8 @@ const (
 // Read describe COMO obtener el estado bruto de un check. El motor no ejecuta nada:
 // recibe el RawRead ya capturado por el probe (paquete probe) y lo evalua.
 type Read struct {
-	Type string   `yaml:"type"`           // linux: exec|file|stat|sysctl|sshd_t|ss|shadow|passwd|systemd|pkgmgr|pkgver -- windows: registry|cmdlet|netaccounts
-	Key  string   `yaml:"key,omitempty"`  // sysctl/sshd_t: clave/directiva. netaccounts: campo (minPwLen|maxPwAge|lockoutThreshold). pkgver: paquete
+	Type string   `yaml:"type"`           // linux: exec|file|stat|sysctl|sshd_t|ss|shadow|passwd|systemd|pkgmgr|pkgver|cuentas|docker -- windows: registry|cmdlet|netaccounts
+	Key  string   `yaml:"key,omitempty"`  // sysctl/sshd_t: clave/directiva. netaccounts: campo (minPwLen|maxPwAge|lockoutThreshold). pkgver: paquete. cuentas/docker: que se pregunta
 	Path string   `yaml:"path,omitempty"` // file/stat: ruta. registry: clave HKLM completa
 	Cmd  []string `yaml:"cmd,omitempty"`  // exec: argv (SIN shell). cmdlet: expresion PowerShell (un escalar)
 	User string   `yaml:"user,omitempty"` // shadow: usuario ("*" = todos)
@@ -35,12 +35,16 @@ type Expected struct {
 
 // Predicate es un predicado atomico de aplicabilidad, resuelto contra los facts del host.
 type Predicate struct {
-	Service     string `yaml:"service,omitempty"`     // unidad systemd instalada
-	Package     string `yaml:"package,omitempty"`     // paquete instalado
-	File        string `yaml:"file,omitempty"`        // fichero/directorio existe
-	OS          string `yaml:"os,omitempty"`          // id de SO (debian, ubuntu, rhel, alpine, linux)
-	Release     string `yaml:"release,omitempty"`     // version del SO (VERSION_ID: "11", "22.04") - para el pack por version
-	KernelRange string `yaml:"kernelRange,omitempty"` // rango semver del kernel
+	Service  string `yaml:"service,omitempty"`  // unidad systemd instalada
+	Package  string `yaml:"package,omitempty"`  // paquete instalado
+	File     string `yaml:"file,omitempty"`     // fichero/directorio existe
+	OS       string `yaml:"os,omitempty"`       // id de SO (debian, ubuntu, rhel, alpine, linux)
+	Release  string `yaml:"release,omitempty"`  // version del SO (VERSION_ID: "11", "22.04") - para el pack por version
+	Kernel   string `yaml:"kernel,omitempty"`   // expresion que casa el nucleo en marcha (uname -r): rama y sabor
+	Provider string `yaml:"provider,omitempty"` // nube del host segun su DMI (hetzner); vacio en una maquina propia
+	Sysctl   string `yaml:"sysctl,omitempty"`   // "clave=valor" del kernel
+	SSHD     string `yaml:"sshd,omitempty"`     // "directiva=valor" de la configuracion efectiva de sshd; varias, separadas por comas, tienen que cumplirse todas
+	Because  string `yaml:"because,omitempty"`  // en un not: por que no aplica, para quien lo lee
 }
 
 // Applicability es un arbol booleano de predicados. Omitida -> el check siempre aplica.
@@ -89,6 +93,7 @@ type Meta struct {
 	GeneratedAt   string     `yaml:"generatedAt"`
 	Compat        Compat     `yaml:"compat"`
 	Categories    []Category `yaml:"categories"`
+	Retired       []string   `yaml:"retired"` // ids que ya no se comprueban: Argos cierra sus desviaciones. No se reusan
 }
 
 // Catalog es el catalogo cargado y validado: metadatos + todas las fichas.

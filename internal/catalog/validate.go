@@ -32,6 +32,10 @@ func Validate(c *Catalog) []error {
 	for _, cat := range c.Meta.Categories {
 		cats[cat.ID] = true
 	}
+	retiradas := map[string]bool{}
+	for _, id := range c.Meta.Retired {
+		retiradas[id] = true
+	}
 	seen := map[string]bool{}
 	for _, ch := range c.Checks {
 		where := ch.ID
@@ -42,6 +46,14 @@ func Validate(c *Catalog) []error {
 			errs = append(errs, fmt.Errorf("%s: id duplicado", ch.ID))
 		}
 		seen[ch.ID] = true
+		if retiradas[ch.ID] {
+			errs = append(errs, fmt.Errorf("%s: id retirado, no se reusa", where))
+		}
+		for _, p := range ch.Applicability.predicados() {
+			if _, err := regexp.Compile(p.Kernel); err != nil {
+				errs = append(errs, fmt.Errorf("%s: expresion de kernel invalida %q: %v", where, p.Kernel, err))
+			}
+		}
 		if ch.Expected.Good == nil {
 			errs = append(errs, fmt.Errorf("%s: falta expected.good", where))
 		}
@@ -75,4 +87,15 @@ func Validate(c *Catalog) []error {
 		}
 	}
 	return errs
+}
+
+func (a *Applicability) predicados() []Predicate {
+	if a == nil {
+		return nil
+	}
+	ps := append(append([]Predicate{}, a.AllOf...), a.AnyOf...)
+	if a.Not != nil {
+		ps = append(ps, *a.Not)
+	}
+	return ps
 }

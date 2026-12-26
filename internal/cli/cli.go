@@ -17,6 +17,7 @@ import (
 	"github.com/Shotafry/talos/internal/ansi"
 	"github.com/Shotafry/talos/internal/catalog"
 	"github.com/Shotafry/talos/internal/engine"
+	"github.com/Shotafry/talos/internal/engine/typed"
 	"github.com/Shotafry/talos/internal/facts"
 	"github.com/Shotafry/talos/internal/probe"
 	"github.com/Shotafry/talos/internal/push"
@@ -33,7 +34,7 @@ import (
 // Argos sirve a sus agentes se identificaban como "talos 0.42.2" en la cabecera de cada informe
 // y en el campo talosVersion que se ingiere. `talos-publish/publish.sh` no publica si esta
 // constante no coincide con la version que se esta publicando.
-var version = "1.6.0"
+var version = "1.9.0"
 
 // Run es el entry de la CLI. Devuelve el exit code: 0 ok, 1 hay FAIL high/critical,
 // 2 error de uso, 3 error de catalogo.
@@ -87,7 +88,7 @@ func runAudit(cmd string, args []string) int {
 		return 0
 	}
 
-	cat, err := loadCatalog(*catDir)
+	cat, err := catalogoDe(cmd, *catDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error de catalogo: %v\n", err)
 		return 3
@@ -96,6 +97,7 @@ func runAudit(cmd string, args []string) int {
 	hostFacts := facts.Collect()
 	isRoot := facts.IsPrivileged()
 	resolveFilePredicates(cat.Checks, hostFacts.Files)
+	resolveSettingPredicates(cat.Checks, &hostFacts, *timeout)
 	env := engine.Env{OS: hostFacts.OS, IsRoot: isRoot, Facts: hostFacts}
 
 	checks := selectChecks(cat.Checks, hostFacts.OS, *profile, parseCSVSet(*only))
@@ -121,11 +123,14 @@ func runAudit(cmd string, args []string) int {
 	rep := report.Build(report.Meta{
 		TalosVersion: version, CatalogVersion: cat.Meta.Version, SchemaVersion: cat.Meta.SchemaVersion,
 		GeneratedAt: time.Now().UTC().Format(time.RFC3339), Profile: *profile, ElapsedMs: elapsed,
+		RetiredChecks: cat.Meta.Retired,
 		Host: report.Host{
 			Hostname: hostname(), OS: hostFacts.OS, Kernel: hostFacts.KernelRelease, IsRoot: isRoot,
 			Facts: map[string]any{
 				"servicesCount": len(hostFacts.Services),
 				"packagesCount": len(hostFacts.Packages),
+				"virt":          hostFacts.Virt,
+				"provider":      hostFacts.Provider,
 			},
 		},
 	}, verdicts, checksByID, sc)
@@ -209,6 +214,18 @@ func runCatalog(args []string) int {
 	}
 }
 
+// catalogoDe elige el catalogo de cada orden. `push` es lo que lanza el argonauta como SYSTEM o root, y
+// solo ejecuta el catalogo embebido: el del directorio de datos no lleva firma ni huella, y en Windows
+// %ProgramData%\Talos lo puede crear cualquier usuario antes que nadie (con un check `cmdlet`, PowerShell
+// como SYSTEM). Un catalogo externo en `push` solo entra con --catalog, que el argonauta no pasa. `audit`
+// conserva el de `talos update`, que es el uso interactivo de quien lo instalo a mano.
+func catalogoDe(cmd, dir string) (*catalog.Catalog, error) {
+	if dir == "" && cmd == "push" {
+		return catalog.Load()
+	}
+	return loadCatalog(dir)
+}
+
 func loadCatalog(dir string) (*catalog.Catalog, error) {
 	if dir != "" {
 		return catalog.LoadDir(dir)
@@ -217,11 +234,16 @@ func loadCatalog(dir string) (*catalog.Catalog, error) {
 	// ante cualquier problema, caer al catalogo embebido (nunca romper la auditoria).
 	ext := externalCatalogDir()
 	if _, err := os.Stat(filepath.Join(ext, "checks", "_meta.yaml")); err == nil {
-		if cat, err := catalog.LoadDir(ext); err == nil {
+		if cat, err := catalog.LoadDir(ext); err == nil && motorBasta(cat) {
 			return cat, nil
 		}
 	}
 	return catalog.Load()
+}
+
+// motorBasta: un catalogo mas nuevo que el motor trae condiciones que este no conoce, y las daria por cumplidas.
+func motorBasta(cat *catalog.Catalog) bool {
+	return cat.Meta.Compat.MinEngine == "" || typed.CompareVersions(version, cat.Meta.Compat.MinEngine) >= 0
 }
 
 // dataDir es el directorio de datos de Talos (catalogo actualizado, etc.), por SO. Se puede
@@ -312,6 +334,61 @@ func resolveFilePredicates(checks []catalog.Check, files map[string]bool) {
 			}
 		}
 	}
+}
+
+// resolveSettingPredicates lee del host solo los ajustes que alguna ficha cita como condicion. Lo que no se puede leer no
+// entra, y entonces la condicion no se cumple.
+func resolveSettingPredicates(checks []catalog.Check, f *engine.Facts, timeoutMs int) {
+	f.Sysctls, f.SSHD = map[string]string{}, map[string]string{}
+	pideSSHD := false
+	for _, ch := range checks {
+		if ch.Applicability == nil {
+			continue
+		}
+		for _, p := range allPreds(ch.Applicability) {
+			if clave, _, ok := strings.Cut(p.Sysctl, "="); ok {
+				if r := probe.Capture(catalog.Read{Type: "sysctl", Key: clave}, probe.AllowedBinaries, timeoutMs); r.Err == nil && r.Value != "" {
+					f.Sysctls[clave] = r.Value
+				}
+			}
+			pideSSHD = pideSSHD || p.SSHD != ""
+		}
+	}
+	if pideSSHD {
+		if r := probe.Capture(catalog.Read{Type: "sshd_t"}, probe.AllowedBinaries, timeoutMs); r.Err == nil {
+			f.SSHD = typed.ParseSSHD(r.Stdout)
+			// `sshd -T` da lo que vale para cualquiera, sin los bloques Match: root o la contraseña pueden estar cerrados ahi y abiertos para una red.
+			for _, d := range []string{"permitrootlogin", "passwordauthentication", "kbdinteractiveauthentication"} {
+				if abiertaEnMatch(d) {
+					f.SSHD[d] = "match"
+				}
+			}
+		}
+	}
+}
+
+// abiertaEnMatch lee la configuracion de sshd y dice si algun bloque Match vuelve a abrir esa directiva. Si no se puede
+// leer, no se afirma nada: la condicion se queda con lo que diga `sshd -T`, que sale del mismo fichero.
+func abiertaEnMatch(directiva string) bool {
+	return abiertaEn("/etc/ssh", "/etc/ssh/sshd_config", directiva, false, 0)
+}
+
+func abiertaEn(base, ruta, directiva string, dentro bool, hondo int) bool {
+	b, err := os.ReadFile(ruta)
+	if err != nil || hondo > 16 {
+		return false
+	}
+	abierta, includes := typed.AbiertaEnMatch(string(b), directiva, dentro)
+	for _, i := range includes {
+		if !filepath.IsAbs(i.Patron) {
+			i.Patron = filepath.Join(base, i.Patron)
+		}
+		rutas, _ := filepath.Glob(i.Patron)
+		for _, r := range rutas {
+			abierta = abierta || abiertaEn(base, r, directiva, i.Dentro, hondo+1)
+		}
+	}
+	return abierta
 }
 
 func allPreds(a *catalog.Applicability) []catalog.Predicate {

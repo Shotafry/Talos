@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -21,6 +22,10 @@ type Facts struct {
 	Services      map[string]bool // unidades systemd instaladas
 	Packages      map[string]bool // paquetes instalados
 	Files         map[string]bool // ficheros/directorios presentes
+	Virt          string          // systemd-detect-virt: kvm, vmware, none (fisica); vacio = no se sabe
+	Provider      string          // nube del host segun su DMI (hetzner); vacio = maquina propia o no reconocida
+	Sysctls       map[string]string
+	SSHD          map[string]string // configuracion efectiva (sshd -T); vacia sin privilegio
 }
 
 // Env es el contexto barato ya resuelto que el motor necesita para evaluar.
@@ -88,9 +93,21 @@ func Evaluate(check catalog.Check, raw probe.RawRead, env Env) Verdict {
 		return v
 	}
 
+	if check.Read.Type == "cuentas" {
+		respuesta, err := raw.Cuentas.Responder(check.Read.Key)
+		if err != nil {
+			v.Status, v.Reason = "NA", "no se pudo leer: "+err.Error()
+			return v
+		}
+		raw.Value = respuesta
+	}
 	value := extractValue(check, raw)
+	// `sshd -T` no cuenta los bloques Match: una directiva cerrada en general y abierta en uno esta abierta para alguien.
+	if check.Read.Type == "sshd_t" && env.Facts.SSHD[check.Read.Key] == "match" && eqNorm(value, "no") {
+		value = "abierta en un bloque Match"
+	}
 	band := matchBand(check.Comparator, check.Expected, value)
-	v.ValueRead = truncateValue(value) // se compara con el valor completo, pero se guarda recortado
+	v.ValueRead = valorParaElInforme(check, value)
 	v.Band = band
 	switch band {
 	case "good":
@@ -138,6 +155,8 @@ func extractValue(check catalog.Check, raw probe.RawRead) string {
 		return shadowValue(check.Read, raw.Content)
 	case "passwd":
 		return strconv.Itoa(typed.UID0Count(raw.Content))
+	case "docker":
+		return listaONinguno(typed.ContenedoresCon(check.Read.Key, raw.Contenedores))
 	case "pkgmgr":
 		if check.Read.Op == "security" {
 			return strconv.Itoa(typed.CountSecurityUpgradable(raw.Stdout))
@@ -158,14 +177,37 @@ func extractValue(check catalog.Check, raw probe.RawRead) string {
 	}
 }
 
+// valorParaElInforme es lo que viaja y se guarda. De un fichero, o de una orden que contesta varias lineas, solo el trozo que casa: el principio de
+// `daemon.json` puede llevar la contraseña de un proxy, y lo ve cualquiera que abra la ficha. Las listas de nombres van enteras.
+func valorParaElInforme(check catalog.Check, value string) string {
+	switch check.Read.Type {
+	case "cuentas", "docker":
+		return recortar(value, 2000)
+	case "file", "exec":
+		esTexto := check.Read.Type == "file" || strings.Contains(value, "\n")
+		if patron, ok := check.Expected.Good.(string); ok && esTexto && strings.HasSuffix(check.Comparator, "regex") {
+			re, err := regexp.Compile(patron)
+			if err != nil {
+				return ""
+			}
+			return truncateValue(re.FindString(value))
+		}
+	}
+	return truncateValue(value)
+}
+
+func recortar(s string, tope int) string {
+	if len(s) <= tope {
+		return s
+	}
+	return s[:tope] + "..."
+}
+
 // truncateValue colapsa espacios/saltos y limita la longitud del valor que se guarda y muestra
 // (evita persistir ficheros enteros leidos por regex/nregex).
 func truncateValue(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
-	if len(s) > 120 {
-		return s[:120] + "..."
-	}
-	return s
+	return recortar(s, 120)
 }
 
 func boolStr(b bool) string {
@@ -175,13 +217,21 @@ func boolStr(b bool) string {
 	return "false"
 }
 
-// ssValue: con read.Key = puerto, devuelve si hay un socket a la escucha en ese puerto
+func listaONinguno(l []string) string {
+	if len(l) == 0 {
+		return "ninguno"
+	}
+	return strings.Join(l, ", ")
+}
+
+// ssValue: con read.Key = puerto, devuelve si hay un socket a la escucha en ese puerto y accesible
+// desde fuera del host: lo que solo escucha en 127.0.0.1 o ::1 no esta expuesto
 // ("true"/"false"); sin Key, "exposed" si algun servicio sensible escucha en wildcard, si no "none".
 func ssValue(read catalog.Read, stdout string) string {
 	socks := typed.ParseSS(stdout)
 	if read.Key != "" {
 		for _, s := range socks {
-			if strconv.Itoa(s.Port) == read.Key {
+			if strconv.Itoa(s.Port) == read.Key && !s.Local {
 				return "true"
 			}
 		}
@@ -237,6 +287,9 @@ func applicabilityHolds(a *catalog.Applicability, f Facts) (bool, string) {
 		}
 	}
 	if a.Not != nil && predHolds(*a.Not, f) {
+		if a.Not.Because != "" {
+			return false, "no aplica: " + a.Not.Because
+		}
 		return false, "no aplica: condicion excluyente presente"
 	}
 	return true, ""
@@ -254,11 +307,34 @@ func predHolds(p catalog.Predicate, f Facts) bool {
 		return p.OS == f.OS || p.OS == "linux" // family linux
 	case p.Release != "":
 		return p.Release == f.DistroRelease // version del SO (pack por version)
-	case p.KernelRange != "":
-		return true // evaluado por typed/semver en T8; por defecto aplica
+	case p.Provider != "":
+		return p.Provider == f.Provider
+	case p.Sysctl != "":
+		return casaClaveValor(p.Sysctl, f.Sysctls)
+	case p.SSHD != "":
+		for _, par := range strings.Split(p.SSHD, ",") {
+			if !casaClaveValor(par, f.SSHD) {
+				return false
+			}
+		}
+		return true
+	case p.Kernel != "":
+		re, err := regexp.Compile(p.Kernel)
+		return err == nil && re.MatchString(f.KernelRelease)
 	default:
 		return true
 	}
+}
+
+// casaClaveValor resuelve "clave=valor" contra un hecho leido. Lo que no se pudo leer NO casa: asi una excepcion no se
+// da por buena sin haberla visto, y la comprobacion se evalua como siempre.
+func casaClaveValor(par string, leidos map[string]string) bool {
+	clave, valor, ok := strings.Cut(par, "=")
+	if !ok {
+		return false
+	}
+	leido, hay := leidos[strings.TrimSpace(clave)]
+	return hay && strings.EqualFold(strings.TrimSpace(leido), strings.TrimSpace(valor))
 }
 
 func describeOne(p catalog.Predicate, f Facts) string {
@@ -280,8 +356,14 @@ func describeOne(p catalog.Predicate, f Facts) string {
 			return "regla solo para la release " + p.Release + " del SO (este host: " + host + ")"
 		}
 		return "regla solo para la release " + p.Release + " del SO"
-	case p.KernelRange != "":
-		return "kernel fuera del rango " + p.KernelRange
+	case p.Provider != "":
+		return "regla solo para servidores de " + p.Provider
+	case p.Sysctl != "":
+		return "el kernel no tiene " + p.Sysctl
+	case p.SSHD != "":
+		return "sshd no tiene " + p.SSHD
+	case p.Kernel != "":
+		return "regla para otra rama del nucleo (este host: " + f.KernelRelease + ")"
 	default:
 		return "condicion no cumplida"
 	}

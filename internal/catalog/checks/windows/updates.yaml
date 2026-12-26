@@ -1,0 +1,33 @@
+checks:
+  # Parches (2026.12.2). Windows no tenia ninguna ficha de actualizaciones.
+  - id: WIN-UPD-01
+    category: UPDATES
+    os: windows
+    tier: core
+    description: 'Días desde la última actualización acumulativa de Windows instalada; la de .NET no cuenta. Microsoft publica todos los meses: con más de 35 días falta al menos una entrega de seguridad.'
+    read: { type: cmdlet, cmd: ['$f=Get-ChildItem ''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages'' -ErrorAction Stop | Where-Object {$_.PSChildName -like ''Package_for_RollupFix~*''} | Get-ItemProperty | Where-Object {$_.CurrentState -eq 112} | ForEach-Object {[DateTime]::FromFileTimeUtc(([int64]$_.InstallTimeHigh -shl 32) -bor [uint32]$_.InstallTimeLow)} | Sort-Object -Descending | Select-Object -First 1; if($f){[int]((Get-Date).ToUniversalTime()-$f).TotalDays}'] }
+    comparator: le
+    expected: { good: "35", medium: "62" }
+    points: 8
+    severity: high
+    criticality: ALTA
+    requiresPrivilege: false
+    remediation: 'Instalar las actualizaciones pendientes desde Windows Update o la herramienta de parches, y revisar por qué no llegaban.'
+    ensControls: ["op.exp.4", "op.exp.3"]
+    syntaxConfidence: review
+
+  - id: WIN-UPD-02
+    category: UPDATES
+    os: windows
+    tier: core
+    description: 'Hay una actualización instalada a la espera de un reinicio. Hasta que se reinicia, el equipo sigue con la versión vulnerable.'
+    read: { type: cmdlet, cmd: ['(Test-Path ''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'') -or (Test-Path ''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'')'] }
+    comparator: eq
+    expected: { good: "false" }
+    points: 4
+    severity: medium
+    criticality: MEDIA
+    requiresPrivilege: false
+    remediation: 'Programar el reinicio del equipo.'
+    ensControls: ["op.exp.4"]
+    syntaxConfidence: review

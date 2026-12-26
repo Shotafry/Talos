@@ -10,8 +10,10 @@ checks:
     points: 4
     severity: high
     criticality: ALTA
+    applicability:
+      not: { sshd: "permitrootlogin=no", because: "root no puede entrar por SSH: su contraseña solo sirve en la consola del servidor, para una emergencia" }
     requiresPrivilege: true
-    remediation: "Bloquea la contraseña de root con `passwd -l root` y administra el sistema mediante cuentas individuales con sudo."
+    remediation: "Bloquea la contraseña de root con `passwd -l root` y administra el sistema mediante cuentas individuales con sudo. Si se quiere conservar para la consola de emergencia, basta con `PermitRootLogin no` en sshd."
     ensControls: ["op.acc.6"]
     syntaxConfidence: high
 
@@ -46,3 +48,35 @@ checks:
     remediation: "Localiza en /etc/passwd cualquier cuenta distinta de root con UID 0, asígnale un UID normal o elimínala si no es legítima, e investiga cómo se creó."
     ensControls: ["op.acc.1", "op.acc.2"]
     syntaxConfidence: high
+
+  - id: USERS-06
+    category: USERS
+    os: linux
+    tier: core
+    description: 'Una cuenta de servicio (la de un servidor web, una base de datos o un agente) con sudo total y sin contraseña convierte cualquier fallo de ese programa en control completo del servidor.'
+    read: { type: cuentas, key: "servicio-sudo-sin-clave" }
+    comparator: eq
+    expected: { good: "ninguno" }
+    points: 6
+    severity: critical
+    criticality: CRITICA
+    requiresPrivilege: true
+    remediation: 'Quitar a esas cuentas el NOPASSWD: ALL de /etc/sudoers y /etc/sudoers.d con `visudo`. Si el servicio necesita una orden concreta como root, permitir solo esa, con su ruta completa.'
+    ensControls: ["op.acc.2", "op.acc.4"]
+    syntaxConfidence: review
+
+  - id: USERS-07
+    category: USERS
+    os: linux
+    tier: core
+    description: 'Cuentas y grupos que pueden hacerse root sin escribir contraseña. En una cuenta de despliegue o de copias suele ser necesario, pero entonces su llave de SSH vale por la del servidor entero: conviene saber cuáles son y por qué.'
+    read: { type: cuentas, key: "cuentas-sudo-sin-clave" }
+    comparator: eq
+    expected: { good: "ninguno" }
+    points: 1
+    severity: low
+    criticality: BAJA
+    requiresPrivilege: true
+    remediation: 'Pedir contraseña en sudo a las personas. En las cuentas de automatismo, acotar las órdenes o limitar desde dónde vale su llave (from="IP" en authorized_keys). Si se mantiene a conciencia, aceptar el riesgo con su motivo y su fecha de revisión.'
+    ensControls: ["op.acc.2", "op.acc.4"]
+    syntaxConfidence: review

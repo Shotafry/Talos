@@ -2,7 +2,7 @@
 
 # Talos
 
-Herramienta de auditoría de seguridad para equipos Linux y Windows. Comprueba la configuración del sistema contra un catálogo de 156 reglas y genera un informe con una puntuación de 0 a 100, los fallos encontrados y la forma de corregirlos. Es un único ejecutable, sin dependencias ni instalación, y no modifica el equipo.
+Herramienta de auditoría de seguridad para equipos Linux y Windows. Comprueba la configuración del sistema contra un catálogo de 167 reglas y genera un informe con una puntuación de 0 a 100, los fallos encontrados y la forma de corregirlos. Es un único ejecutable, sin dependencias ni instalación, y no modifica el equipo.
 
 Está inspirado en herramientas como [Lynis](https://cisofy.com/lynis/). Lo desarrollé para auditar mis propios servidores de una forma más eficiente, con un informe que explica cada fallo en español.
 
@@ -53,7 +53,7 @@ Las dos plataformas tienen también versión para `arm64`. Todos los ficheros es
 
 ### Compilación
 
-Requiere [Go](https://go.dev/dl/) 1.24 o superior:
+Requiere [Go](https://go.dev/dl/) 1.25 o superior:
 
 ```bash
 git clone https://github.com/Shotafry/Talos.git
@@ -78,9 +78,9 @@ Todas las comprobaciones se ejecutan al usar `sudo`, o una consola de administra
 
 | Perfil | Contenido | Linux | Windows |
 | --- | --- | --- | --- |
-| `core` | Comprobaciones esenciales. Es el perfil por defecto | 29 | 24 |
-| `critical` | Severidad alta y crítica | 49 | 12 |
-| `full` | Catálogo completo | 118 | 38 |
+| `core` | Comprobaciones esenciales. Es el perfil por defecto | 42 | 30 |
+| `critical` | Severidad alta y crítica | 56 | 17 |
+| `full` | Catálogo completo | 123 | 44 |
 
 ### Opciones
 
@@ -154,8 +154,8 @@ El motor lee cada dato con una lista cerrada de programas y sin abrir una shell.
 
 | Sistema | Categorías |
 | --- | --- |
-| Linux | SSH, kernel, cortafuegos, cuentas, puertos, actualizaciones, control de acceso obligatorio, auditoría, ficheros, servicios, hora y vulnerabilidades |
-| Windows | SMB, credenciales, Defender, directivas del sistema, cuentas, auditoría, cortafuegos, escritorio remoto, servicios, resolución de nombres y TLS |
+| Linux | SSH, kernel, cortafuegos, cuentas, puertos, actualizaciones, control de acceso obligatorio, auditoría, ficheros, servicios, contenedores, hora y vulnerabilidades |
+| Windows | SMB, credenciales, Defender, directivas del sistema, cuentas, auditoría, cortafuegos, escritorio remoto, servicios, resolución de nombres, TLS, actualizaciones y vulnerabilidades |
 
 ## Compatibilidad
 

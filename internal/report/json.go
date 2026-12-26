@@ -57,6 +57,7 @@ type Report struct {
 	ElapsedMs      int64                 `json:"elapsedMs"`
 	Host           Host                  `json:"host"`
 	Results        []Result              `json:"results"`
+	RetiredChecks  []string              `json:"retiredChecks,omitempty"` // ids que el catalogo dejo de comprobar
 	CriticalVulns  []CriticalVuln        `json:"criticalVulns"`
 	Index          int                   `json:"index"`
 	Band           string                `json:"band"`
@@ -74,6 +75,7 @@ type Meta struct {
 	Profile        string
 	ElapsedMs      int64
 	Host           Host
+	RetiredChecks  []string
 }
 
 // Build ensambla el contrato desde los veredictos, el catalogo (para remediacion/titulo de
@@ -84,6 +86,7 @@ func Build(m Meta, verdicts []engine.Verdict, checks map[string]catalog.Check, s
 		GeneratedAt: m.GeneratedAt, Profile: m.Profile, ElapsedMs: m.ElapsedMs, Host: m.Host,
 		Index: sc.Index, Band: sc.Band, Categories: sc.Categories, Counts: sc.Counts, Excluded: sc.Excluded,
 		Results:       []Result{},
+		RetiredChecks: m.RetiredChecks,
 		CriticalVulns: []CriticalVuln{},
 	}
 	for _, v := range verdicts {

@@ -10,107 +10,6 @@ checks:
   # comparator vge: PASS si instalada >= corregida (parcheada); FAIL si instalada < corregida
   # (vulnerable). pkgver ausente -> NA (la vuln no aplica). applicability acota a distro+release.
 
-  # --- Debian 11 (bullseye) ---
-  - id: VULNPKG-PWNKIT-DEB11
-    category: VULN
-    os: linux
-    tier: deep
-    description: "PwnKit (CVE-2021-4034): escalada local a root por pkexec/polkit sin actualizar en Debian 11."
-    read: { type: pkgver, key: "policykit-1" }
-    comparator: vge
-    expected: { good: "0.105-31+deb11u1" }
-    points: 5
-    severity: critical
-    criticality: CRITICA
-    applicability:
-      allOf:
-        - { os: debian }
-        - { release: "11" }
-    requiresPrivilege: false
-    remediation: "Actualiza polkit: apt-get update && apt-get install --only-upgrade policykit-1 (corregido en 0.105-31+deb11u1)."
-    ensControls: ["op.exp.3"]
-    syntaxConfidence: review
-
-  - id: VULNPKG-SUDOEDIT-DEB11
-    category: VULN
-    os: linux
-    tier: deep
-    description: "sudoedit (CVE-2023-22809): edicion de ficheros arbitrarios vía sudo sin actualizar en Debian 11."
-    read: { type: pkgver, key: "sudo" }
-    comparator: vge
-    expected: { good: "1.9.5p2-3+deb11u1" }
-    points: 4
-    severity: high
-    criticality: ALTA
-    applicability:
-      allOf:
-        - { os: debian }
-        - { release: "11" }
-    requiresPrivilege: false
-    remediation: "Actualiza sudo: apt-get install --only-upgrade sudo (corregido en 1.9.5p2-3+deb11u1)."
-    ensControls: ["op.exp.3"]
-    syntaxConfidence: review
-
-  - id: VULNPKG-TUNABLES-DEB11
-    category: VULN
-    os: linux
-    tier: deep
-    description: "Looney Tunables (CVE-2023-4911): escalada local por GLIBC_TUNABLES sin actualizar en Debian 11."
-    read: { type: pkgver, key: "libc6" }
-    comparator: vge
-    expected: { good: "2.31-13+deb11u7" }
-    points: 5
-    severity: critical
-    criticality: CRITICA
-    applicability:
-      allOf:
-        - { os: debian }
-        - { release: "11" }
-    requiresPrivilege: false
-    remediation: "Actualiza glibc: apt-get install --only-upgrade libc6 (corregido en 2.31-13+deb11u7)."
-    ensControls: ["op.exp.3"]
-    syntaxConfidence: review
-
-  - id: VULNPKG-ICONV-DEB11
-    category: VULN
-    os: linux
-    tier: deep
-    description: "glibc iconv (CVE-2024-2961): desbordamiento en conversion de charset sin actualizar en Debian 11."
-    read: { type: pkgver, key: "libc6" }
-    comparator: vge
-    expected: { good: "2.31-13+deb11u14" }
-    points: 4
-    severity: high
-    criticality: ALTA
-    applicability:
-      allOf:
-        - { os: debian }
-        - { release: "11" }
-    requiresPrivilege: false
-    remediation: "Actualiza glibc: apt-get install --only-upgrade libc6 (corregido en 2.31-13+deb11u14)."
-    ensControls: ["op.exp.3"]
-    syntaxConfidence: review
-
-  - id: VULNPKG-POLKIT3560-DEB11
-    category: VULN
-    os: linux
-    tier: deep
-    description: "polkit (CVE-2021-3560): escalada local por condicion de carrera en polkit sin actualizar en Debian 11."
-    read: { type: pkgver, key: "policykit-1" }
-    comparator: vge
-    expected: { good: "0.105-31+deb11u1" }
-    points: 4
-    severity: high
-    criticality: ALTA
-    applicability:
-      allOf:
-        - { os: debian }
-        - { release: "11" }
-    requiresPrivilege: false
-    remediation: "Actualiza polkit: apt-get install --only-upgrade policykit-1 (corregido en 0.105-31+deb11u1)."
-    ensControls: ["op.exp.3"]
-    syntaxConfidence: review
-
   # --- Debian 12 (bookworm) ---
   - id: VULNPKG-REGRESSHION-DEB12
     category: VULN
@@ -478,4 +377,114 @@ checks:
     requiresPrivilege: false
     remediation: "Actualiza ca-certificates (dnf upgrade ca-certificates) y reinicia los servicios que hacen conexiones salientes. Los contenedores llevan su propio almacén: hay que reconstruir sus imágenes."
     ensControls: ["op.exp.3", "mp.com.2"]
+    syntaxConfidence: review
+
+  # Nucleo (2026.12.2): seis fallos del catalogo de explotados de CISA de mayo a diciembre de 2026, con la version que
+  # los corrige todos segun el Ubuntu CVE Tracker, leida el 2026-12-25. Se mira el nucleo EN MARCHA y no el paquete: uno
+  # instalado y sin reiniciar no protege. Solo el sabor `generic`, y el HWE de la 24.04 en su ficha: los de nube numeran aparte
+  # (6.8.0-1030-aws es anterior a 6.8.0-147-generic) y salen como no aplicables; de esos responde el cruce de paquetes.
+  - id: VULN-NUCLEO-UB2204
+    category: VULN
+    os: linux
+    tier: core
+    description: 'Núcleo de Ubuntu 22.04 en marcha con fallos que se están explotando para hacerse root desde una cuenta cualquiera (CVE-2026-46300, CVE-2026-52910 y CVE-2026-53266, entre otros). El primero se encadena con php2shell.'
+    read: { type: sysctl, key: "kernel.osrelease" }
+    comparator: vge
+    expected: { good: "5.15.0-198-generic" }
+    points: 5
+    severity: critical
+    criticality: CRITICA
+    applicability:
+      allOf:
+        - { os: ubuntu }
+        - { release: "22.04" }
+        - { kernel: '^5\.15\.0-\d+-generic$' }
+    requiresPrivilege: false
+    remediation: 'Actualizar el núcleo (apt-get update && apt-get dist-upgrade) y reiniciar: hasta el reinicio sigue en marcha el antiguo. Corregido desde 5.15.0-198.'
+    ensControls: ["op.exp.3", "op.exp.4"]
+    syntaxConfidence: review
+
+  - id: VULN-NUCLEO-UB2404
+    category: VULN
+    os: linux
+    tier: core
+    description: 'Núcleo de Ubuntu 24.04 en marcha con fallos que se están explotando para hacerse root desde una cuenta cualquiera (CVE-2026-46300, CVE-2026-52910, CVE-2026-53362 y CVE-2026-53266, entre otros). El primero se encadena con php2shell.'
+    read: { type: sysctl, key: "kernel.osrelease" }
+    comparator: vge
+    expected: { good: "6.8.0-147-generic" }
+    points: 5
+    severity: critical
+    criticality: CRITICA
+    applicability:
+      allOf:
+        - { os: ubuntu }
+        - { release: "24.04" }
+        - { kernel: '^6\.8\.0-\d+-generic$' }
+    requiresPrivilege: false
+    remediation: 'Actualizar el núcleo (apt-get update && apt-get dist-upgrade) y reiniciar: hasta el reinicio sigue en marcha el antiguo. Corregido desde 6.8.0-147.'
+    ensControls: ["op.exp.3", "op.exp.4"]
+    syntaxConfidence: review
+
+  # El nucleo de habilitacion de hardware (HWE) de la 24.04. Ubuntu dejo la 6.17 y las anteriores sin corregir (CVE-2026-52910, «end of life») y la siguiente
+  # es la 7.0: sin esta ficha, pasar de la de fabrica a una rama muerta cerraba la desviacion.
+  - id: VULN-NUCLEO-UB2404-HWE
+    category: VULN
+    os: linux
+    tier: core
+    description: 'Núcleo HWE de Ubuntu 24.04 en marcha con fallos que se están explotando para hacerse root desde una cuenta cualquiera (CVE-2026-52910 y CVE-2026-53362, entre otros). Las ramas 6.11, 6.14 y 6.17 ya no reciben correcciones.'
+    read: { type: sysctl, key: "kernel.osrelease" }
+    comparator: regex
+    expected: { good: '^7\.0\.0-(3[1-9]|[4-9][0-9]|[0-9]{3,})-generic$' }
+    points: 5
+    severity: critical
+    criticality: CRITICA
+    applicability:
+      allOf:
+        - { os: ubuntu }
+        - { release: "24.04" }
+        - { kernel: '^(6\.(11|14|17)|7\.0)\.0-[0-9]+-generic$' }
+    requiresPrivilege: false
+    remediation: 'Actualizar el paquete linux-generic-hwe-24.04 (apt-get update && apt-get dist-upgrade), que trae la rama 7.0, y reiniciar: hasta el reinicio sigue en marcha el antiguo. Corregido desde 7.0.0-31.'
+    ensControls: ["op.exp.3", "op.exp.4"]
+    syntaxConfidence: review
+
+  - id: VULN-NUCLEO-UB2604
+    category: VULN
+    os: linux
+    tier: core
+    description: 'Núcleo de Ubuntu 26.04 en marcha con fallos que se están explotando para hacerse root desde una cuenta cualquiera (CVE-2026-46300, CVE-2026-52910, CVE-2026-53362 y CVE-2026-53266, entre otros). El primero se encadena con php2shell.'
+    read: { type: sysctl, key: "kernel.osrelease" }
+    comparator: vge
+    expected: { good: "7.0.0-31-generic" }
+    points: 5
+    severity: critical
+    criticality: CRITICA
+    applicability:
+      allOf:
+        - { os: ubuntu }
+        - { release: "26.04" }
+        - { kernel: '^7\.0\.0-\d+-generic$' }
+    requiresPrivilege: false
+    remediation: 'Actualizar el núcleo (apt-get update && apt-get dist-upgrade) y reiniciar: hasta el reinicio sigue en marcha el antiguo. Corregido desde 7.0.0-31.'
+    ensControls: ["op.exp.3", "op.exp.4"]
+    syntaxConfidence: review
+
+  - id: VULNPKG-SUDO-CHROOT-UB2404
+    category: VULN
+    os: linux
+    tier: deep
+    description: 'Sudo de Ubuntu 24.04 con el fallo de la opción chroot (CVE-2025-32463), que se está explotando: cualquier cuenta del servidor se hace root aunque no esté en sudoers.'
+    read: { type: pkgver, key: "sudo" }
+    comparator: vge
+    expected: { good: "1.9.15p5-3ubuntu5.24.04.1" }
+    points: 5
+    severity: critical
+    criticality: CRITICA
+    applicability:
+      allOf:
+        - { os: ubuntu }
+        - { release: "24.04" }
+    requiresPrivilege: false
+    remediation: 'Actualizar sudo: apt-get update && apt-get install --only-upgrade sudo (corregido en 1.9.15p5-3ubuntu5.24.04.1).'
+    ensControls: ["op.exp.3"]
     syntaxConfidence: review

@@ -1,135 +1,4 @@
 checks:
-  - id: FS-01
-    category: FS
-    os: linux
-    tier: deep
-    description: "/tmp es un directorio donde cualquiera puede escribir, así que no debería permitir ficheros de dispositivo. La opción de montaje nodev evita que un atacante coloque ahí un dispositivo falso para acceder a hardware o eludir controles."
-    read: { type: exec, cmd: ["findmnt", "-no", "OPTIONS", "/tmp"] }
-    comparator: regex
-    expected: { good: "nodev" }
-    points: 1
-    severity: low
-    criticality: BAJA
-    requiresPrivilege: false
-    remediation: "Monta /tmp como partición separada con las opciones nodev,nosuid,noexec en /etc/fstab, y vuelve a montarlo con `mount -o remount /tmp`. En sistemas con systemd, puedes activar tmp.mount."
-    ensControls: ["op.exp.2"]
-    syntaxConfidence: review
-
-  - id: FS-02
-    category: FS
-    os: linux
-    tier: deep
-    description: "Si un binario en /tmp conserva su bit SUID, un usuario sin privilegios podría ejecutarlo y ganar los del propietario. Montar /tmp con nosuid hace que el sistema ignore esos bits y cierra esa vía de escalada."
-    read: { type: exec, cmd: ["findmnt", "-no", "OPTIONS", "/tmp"] }
-    comparator: regex
-    expected: { good: "nosuid" }
-    points: 1
-    severity: low
-    criticality: BAJA
-    requiresPrivilege: false
-    remediation: "Añade nosuid a las opciones de montaje de /tmp en /etc/fstab y vuelve a montarlo con `mount -o remount /tmp`."
-    ensControls: ["op.exp.2", "op.acc.2"]
-    syntaxConfidence: review
-
-  - id: FS-03
-    category: FS
-    os: linux
-    tier: deep
-    description: "/tmp es uno de los sitios donde el malware suele soltar y lanzar su carga, porque cualquiera puede escribir en él. Montarlo con noexec impide ejecutar binarios desde ahí y frena muchas cadenas de ataque."
-    read: { type: exec, cmd: ["findmnt", "-no", "OPTIONS", "/tmp"] }
-    comparator: regex
-    expected: { good: "noexec" }
-    points: 1
-    severity: low
-    criticality: BAJA
-    requiresPrivilege: false
-    remediation: "Añade noexec a las opciones de montaje de /tmp en /etc/fstab y vuelve a montarlo con `mount -o remount /tmp`. Comprueba antes que ningún instalador legítimo dependa de ejecutar desde /tmp."
-    ensControls: ["op.exp.2"]
-    syntaxConfidence: review
-
-  - id: FS-04
-    category: FS
-    os: linux
-    tier: deep
-    description: "/dev/shm es la zona de memoria compartida, escribible por cualquier proceso, y no tiene ningún motivo para contener ficheros de dispositivo. Montarla con nodev evita que se usen dispositivos falsos para sortear controles del sistema."
-    read: { type: exec, cmd: ["findmnt", "-no", "OPTIONS", "/dev/shm"] }
-    comparator: regex
-    expected: { good: "nodev" }
-    points: 1
-    severity: low
-    criticality: BAJA
-    requiresPrivilege: false
-    remediation: "Añade nodev,nosuid,noexec a las opciones de montaje de /dev/shm en /etc/fstab y vuelve a montarlo con `mount -o remount /dev/shm`."
-    ensControls: ["op.exp.2"]
-    syntaxConfidence: high
-
-  - id: FS-05
-    category: FS
-    os: linux
-    tier: deep
-    description: "Un binario con bit SUID colocado en /dev/shm permitiría a un usuario sin privilegios ejecutarlo con los del propietario. Montar la memoria compartida con nosuid hace que esos bits se ignoren y elimina esa vía de escalada."
-    read: { type: exec, cmd: ["findmnt", "-no", "OPTIONS", "/dev/shm"] }
-    comparator: regex
-    expected: { good: "nosuid" }
-    points: 1
-    severity: low
-    criticality: BAJA
-    requiresPrivilege: false
-    remediation: "Añade nosuid a las opciones de montaje de /dev/shm en /etc/fstab y vuelve a montarlo con `mount -o remount /dev/shm`."
-    ensControls: ["op.exp.2", "op.acc.2"]
-    syntaxConfidence: high
-
-  - id: FS-06
-    category: FS
-    os: linux
-    tier: deep
-    description: "La memoria compartida /dev/shm es otro lugar escribible que el malware aprovecha para ejecutar código sin tocar el disco. Montarla con noexec impide lanzar binarios desde ahí y corta esa técnica."
-    read: { type: exec, cmd: ["findmnt", "-no", "OPTIONS", "/dev/shm"] }
-    comparator: regex
-    expected: { good: "noexec" }
-    points: 1
-    severity: low
-    criticality: BAJA
-    requiresPrivilege: false
-    remediation: "Añade noexec a las opciones de montaje de /dev/shm en /etc/fstab y vuelve a montarlo con `mount -o remount /dev/shm`."
-    ensControls: ["op.exp.2"]
-    syntaxConfidence: high
-
-  # /var/tmp (2026.08.1): el TERCERO de los directorios escribibles por todos, y el unico que
-  # SOBREVIVE AL REINICIO. El catalogo cubria /tmp y /dev/shm y se dejaba este, que es justo el
-  # que elige una carga que quiere persistir: /tmp suele ser tmpfs y se vacia al arrancar.
-  - id: FS-07
-    category: FS
-    os: linux
-    tier: deep
-    description: "/var/tmp es escribible por cualquier usuario igual que /tmp, pero con una diferencia que importa: su contenido sobrevive al reinicio. Montarlo con noexec impide ejecutar desde ahí lo que se haya dejado caer, que es donde suele acabar una carga que busca persistir."
-    read: { type: exec, cmd: ["findmnt", "-no", "OPTIONS", "/var/tmp"] }
-    comparator: regex
-    expected: { good: "noexec" }
-    points: 2
-    severity: medium
-    criticality: MEDIA
-    requiresPrivilege: false
-    remediation: "Monta /var/tmp como partición separada (o como bind de /tmp) con las opciones nodev,nosuid,noexec en /etc/fstab, y vuelve a montarlo con `mount -o remount /var/tmp`. En systemd existe la unidad var-tmp.mount."
-    ensControls: ["op.exp.2"]
-    syntaxConfidence: review
-
-  - id: FS-08
-    category: FS
-    os: linux
-    tier: deep
-    description: "Un binario con bit SUID en /var/tmp permitiría a un usuario sin privilegios ejecutarlo con los del dueño, normalmente root. Montar /var/tmp con nosuid anula ese bit para todo lo que haya dentro."
-    read: { type: exec, cmd: ["findmnt", "-no", "OPTIONS", "/var/tmp"] }
-    comparator: regex
-    expected: { good: "nosuid" }
-    points: 2
-    severity: medium
-    criticality: MEDIA
-    requiresPrivilege: false
-    remediation: "Añade nosuid a las opciones de montaje de /var/tmp en /etc/fstab y vuelve a montarlo con `mount -o remount /var/tmp`."
-    ensControls: ["op.exp.2"]
-    syntaxConfidence: review
-
   # (2026.08.1) El permiso de /etc/shadow, que es la comprobacion de fichero mas clasica que
   # faltaba: ahi viven los hashes de contraseña de todas las cuentas, y basta que sea legible por
   # el grupo o por todos para que cualquier usuario del equipo se los lleve a romper offline.
@@ -147,4 +16,55 @@ checks:
     requiresPrivilege: true
     remediation: "Devuelve a /etc/shadow sus permisos restrictivos con `chown root:shadow /etc/shadow` y `chmod 640 /etc/shadow` (en distribuciones sin grupo shadow, `chown root:root` y `chmod 600`)."
     ensControls: ["op.acc.6", "mp.info.3"]
+    syntaxConfidence: review
+
+  # Una ficha por carpeta con las tres opciones (2026.12.2): con una por opcion eran ocho, y un solo cambio en fstab
+  # movia tres puntuaciones. findmnt las da siempre en este orden. nosuid y nodev sin noexec es un aviso.
+  # Con `-T` contesta el montaje en el que esta la carpeta: sin uno propio es el de la raiz, y es el caso peor, no uno sin dato.
+  - id: FS-10
+    category: FS
+    os: linux
+    tier: deep
+    description: 'Cualquiera puede escribir en /tmp, y es uno de los sitios donde el malware suelta y lanza su carga. Montado con nosuid, nodev y noexec no sirve para escalar privilegios ni para ejecutar binarios.'
+    read: { type: exec, cmd: ["findmnt", "-no", "OPTIONS", "-T", "/tmp"] }
+    comparator: regex
+    expected: { good: "nosuid.*nodev.*noexec", medium: "nosuid.*nodev" }
+    points: 2
+    severity: low
+    criticality: BAJA
+    requiresPrivilege: false
+    remediation: 'Montar /tmp aparte con nosuid,nodev,noexec (en systemd, la unidad tmp.mount) y aplicarlo con `mount -o remount /tmp`. Comprobar antes que ningún instalador ejecute desde /tmp.'
+    ensControls: ["op.exp.2", "op.acc.2"]
+    syntaxConfidence: review
+
+  - id: FS-11
+    category: FS
+    os: linux
+    tier: deep
+    description: 'La memoria compartida (/dev/shm) admite escritura de cualquier proceso y permite ejecutar código sin tocar el disco. Montada con nosuid, nodev y noexec deja de servir para eso.'
+    read: { type: exec, cmd: ["findmnt", "-no", "OPTIONS", "-T", "/dev/shm"] }
+    comparator: regex
+    expected: { good: "nosuid.*nodev.*noexec", medium: "nosuid.*nodev" }
+    points: 2
+    severity: low
+    criticality: BAJA
+    requiresPrivilege: false
+    remediation: 'Añadir a /etc/fstab la línea `tmpfs /dev/shm tmpfs defaults,nosuid,nodev,noexec 0 0` y aplicarla con `mount -o remount /dev/shm`.'
+    ensControls: ["op.exp.2", "op.acc.2"]
+    syntaxConfidence: review
+
+  - id: FS-12
+    category: FS
+    os: linux
+    tier: deep
+    description: 'En /var/tmp puede escribir cualquiera, igual que en /tmp, pero su contenido sobrevive al reinicio: es donde acaba una carga que busca quedarse. Se monta con nosuid, nodev y noexec.'
+    read: { type: exec, cmd: ["findmnt", "-no", "OPTIONS", "-T", "/var/tmp"] }
+    comparator: regex
+    expected: { good: "nosuid.*nodev.*noexec", medium: "nosuid.*nodev" }
+    points: 2
+    severity: low
+    criticality: BAJA
+    requiresPrivilege: false
+    remediation: 'Montar /var/tmp aparte, o como bind de /tmp, con nosuid,nodev,noexec en /etc/fstab, y aplicarlo con `mount -o remount /var/tmp`.'
+    ensControls: ["op.exp.2", "op.acc.2"]
     syntaxConfidence: review

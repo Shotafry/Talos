@@ -4,13 +4,13 @@ checks:
     os: windows
     tier: core
     description: "SMBv1 es la versión original del protocolo de compartición de archivos, plagada de fallos y explotada masivamente por WannaCry y EternalBlue para propagarse por la red. Está obsoleta y debe estar desactivada en cualquier equipo."
-    read: { type: registry, path: 'HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters', name: 'SMB1' }
-    comparator: in
-    expected: { good: ["absent", "0"] }
+    read: { type: cmdlet, cmd: ["(Get-SmbServerConfiguration).EnableSMB1Protocol"] }
+    comparator: eq
+    expected: { good: "false" }
     points: 10
     severity: critical
     criticality: CRITICA
-    requiresPrivilege: false
+    requiresPrivilege: true
     remediation: "Desactiva SMBv1 desinstalando la característica con Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol y reinicia. La ausencia de la clave SMB1 equivale a SMBv1 desactivado, así que no hace falta crearla."
     ensControls: ["mp.com.1", "op.exp.3"]
     syntaxConfidence: high
@@ -20,13 +20,13 @@ checks:
     os: windows
     tier: core
     description: "La firma de paquetes SMB garantiza la integridad y autenticidad de cada mensaje, de modo que un atacante no pueda interceptar y reutilizar una sesión (ataques de retransmisión o relay). El servidor SMB debe exigirla siempre."
-    read: { type: registry, path: 'HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters', name: 'RequireSecuritySignature' }
+    read: { type: cmdlet, cmd: ["(Get-SmbServerConfiguration).RequireSecuritySignature"] }
     comparator: eq
-    expected: { good: "1" }
+    expected: { good: "true" }
     points: 6
     severity: high
     criticality: ALTA
-    requiresPrivilege: false
+    requiresPrivilege: true
     remediation: 'Exige la firma SMB del servidor poniendo RequireSecuritySignature=1 en HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters, o por GPO con "Servidor de red Microsoft: firmar digitalmente las comunicaciones (siempre)".'
     ensControls: ["mp.com.2", "op.exp.2"]
     syntaxConfidence: high
@@ -36,13 +36,13 @@ checks:
     os: windows
     tier: core
     description: "Igual que en el servidor, el cliente SMB debe exigir la firma de paquetes para que cada conexión saliente verifique la integridad y autenticidad del tráfico y no pueda ser manipulada por un intermediario en la red."
-    read: { type: registry, path: 'HKLM\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters', name: 'RequireSecuritySignature' }
+    read: { type: cmdlet, cmd: ["(Get-SmbClientConfiguration).RequireSecuritySignature"] }
     comparator: eq
-    expected: { good: "1" }
+    expected: { good: "true" }
     points: 5
     severity: medium
     criticality: MEDIA
-    requiresPrivilege: false
+    requiresPrivilege: true
     remediation: 'Exige la firma SMB del cliente poniendo RequireSecuritySignature=1 en HKLM\SYSTEM\CurrentControlSet\Services\LanmanWorkstation\Parameters, o por GPO con "Cliente de redes Microsoft: firmar digitalmente las comunicaciones (siempre)".'
     ensControls: ["mp.com.2", "op.exp.2"]
     syntaxConfidence: high

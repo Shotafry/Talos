@@ -21,7 +21,7 @@ checks:
   - id: UPD-02
     category: UPDATES
     os: linux
-    tier: deep
+    tier: core
     description: "Comprueba si el sistema marcó un reinicio pendiente (fichero /run/reboot-required). Algunos parches, sobre todo los del kernel, no surten efecto hasta reiniciar, por lo que el equipo sigue vulnerable mientras tanto."
     read: { type: stat, path: "/run/reboot-required" }
     comparator: exists
@@ -43,13 +43,41 @@ checks:
     os: linux
     tier: core
     description: "Comprueba si el equipo instala por su cuenta las actualizaciones de seguridad. Sin esto, cada parche depende de que alguien se acuerde, y la ventana entre que un fallo se hace público y se corrige en este equipo se mide en semanas."
-    read: { type: exec, cmd: ["sh", "-c", "systemctl is-enabled unattended-upgrades.service dnf-automatic.timer dnf-automatic-install.timer yum-cron.service 2>/dev/null | grep -c enabled"] }
-    comparator: ge
-    expected: { good: "1" }
+    # El servicio `unattended-upgrades` nace activo y sigue activo si se contesta «No» en dpkg-reconfigure: lo que decide si se
+    # instala algo es este ajuste de APT. Se vuelca entero porque, pidiendo una clave que no esta, no escribe nada.
+    read: { type: exec, cmd: ["apt-config", "dump"] }
+    comparator: regex
+    expected: { good: "(?m)^APT::Periodic::Unattended-Upgrade \"[1-9]" }
+    applicability:
+      anyOf:
+        - { package: apt }
     points: 3
     severity: high
     criticality: ALTA
     requiresPrivilege: false
-    remediation: "En Debian y Ubuntu, instala `unattended-upgrades` y actívalo con `dpkg-reconfigure -plow unattended-upgrades`. En RHEL y derivados, instala `dnf-automatic` y habilita `dnf-automatic-install.timer`."
+    remediation: "Instala `unattended-upgrades` y contesta «Sí» en `dpkg-reconfigure -plow unattended-upgrades`, que deja `APT::Periodic::Unattended-Upgrade` a 1."
+    ensControls: ["op.exp.4"]
+    syntaxConfidence: high
+
+  # La misma pregunta donde manda dnf. `dnf-automatic.timer` a secas no vale: de fabrica descarga y no instala.
+  - id: UPD-04
+    category: UPDATES
+    os: linux
+    tier: core
+    description: "Comprueba si el equipo instala por su cuenta las actualizaciones de seguridad. Sin esto, cada parche depende de que alguien se acuerde, y la ventana entre que un fallo se hace público y se corrige en este equipo se mide en semanas."
+    # journald existe siempre y contesta "static": sin el, un equipo sin ninguna de las otras no escribe nada y la
+    # comprobacion quedaria sin dato en vez de fallar.
+    read: { type: exec, cmd: ["systemctl", "is-enabled", "dnf-automatic-install.timer", "yum-cron.service", "systemd-journald.service"] }
+    comparator: regex
+    expected: { good: "(?m)^enabled$" }
+    applicability:
+      anyOf:
+        - { package: dnf }
+        - { package: yum }
+    points: 3
+    severity: high
+    criticality: ALTA
+    requiresPrivilege: false
+    remediation: "Instala `dnf-automatic` y habilita `dnf-automatic-install.timer`, que descarga e instala."
     ensControls: ["op.exp.4"]
     syntaxConfidence: review
