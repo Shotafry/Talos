@@ -18,7 +18,7 @@ Está inspirado en herramientas como [Lynis](https://cisofy.com/lynis/). Lo desa
 - **Solo lectura.** La corrección se describe en el informe y nunca se aplica.
 - **Sin conexión.** La auditoría no usa la red y funciona en equipos aislados.
 - **Tres formatos.** Informe en consola, HTML interactivo y JSON.
-- **Vulnerabilidades conocidas.** Detecta versiones afectadas por fallos como PwnKit, Looney Tunables o regreSSHion, según la distribución.
+- **Vulnerabilidades conocidas.** Detecta versiones afectadas por fallos como Looney Tunables o regreSSHion, según la distribución.
 - **Esquema Nacional de Seguridad.** Las comprobaciones indican los controles del ENS con los que se relacionan.
 - **Integración continua.** El código de salida indica si hay fallos de severidad alta o crítica.
 
